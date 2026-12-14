@@ -6,15 +6,25 @@ sparse graph assembly, convergence and fallback solves. Consumer libraries only
 map their data and units to this API and map the result to their output formats.
 No consumer or reader dependency enters the Rust implementation.
 
-Rust callers pass an owned `LoopClosureInput` to `prepare_loop_closure`, then
-solve the resulting immutable `LoopClosurePreparation`. Python callers use
-`prepare_loop_closure(request)` for the same reusable preparation, or
-`solve_loop_closure_json(request)` for a single computation boundary. The latter
-copies the entire request once, releases the interpreter, prepares and solves in
-Rust, then returns the complete serialized `SolveReport`. It includes every
-coordinate, residual, status and diagnostic; no intermediate matrix, per-axis
-solve or gauge correction returns to Python. Cancellation and Python signals use
-the same worker mechanism as the Gaussian API.
+For [COMPASS sequential closure](compass-loop-closure.md), select
+`compass::prepare` in Rust or replace the Python options mapping with
+`{"method": "compass"}`. Only this method uses the COMPASS report schema.
+
+Python's `prepare_loop_closure` and `solve_loop_closure_json` accept a
+`cancellation` token. Cancellation is cooperative. A request during Gaussian
+factorization or JSON serialization can take effect when that operation
+finishes. The separate L1 preparation accepts a token only at solve time.
+
+For Gaussian and graph CG methods Rust callers pass an owned `LoopClosureInput`
+to `prepare_loop_closure`, then solve the resulting immutable
+`LoopClosurePreparation`. Python callers use `prepare_loop_closure(request)` for
+the same reusable preparation, or `solve_loop_closure_json(request)` for a
+single computation boundary. The latter copies the entire request once, releases
+the interpreter, prepares and solves in Rust, then returns the complete
+serialized `SolveReport`. It includes every coordinate, residual, status and
+diagnostic; no intermediate matrix, per-axis solve or gauge correction returns
+to Python. Cancellation and Python signals use the same worker mechanism as the
+Gaussian API.
 
 ## Owned request
 
@@ -29,9 +39,10 @@ The Python request is a mapping with these seven fields:
   `equivalent` or `hard_offset`. An equivalence carries no displacement.
 - `source_order`: a permutation of station indexes for deterministic component
   anchor selection.
-- `options`: every field of the Rust `LoopClosureOptions` structure, including
-  mode, numerical algorithm, weighting, graph method, standard deviations, graph
-  policies and convergence settings.
+- `options`: a strict COMPASS mapping or every field of the Rust
+  `LoopClosureOptions` structure, including mode, numerical algorithm,
+  weighting, graph method, standard deviations, graph policies and convergence
+  settings.
 
 Python row records are tuples; contained axis/value sequences and arrays may be
 ordinary lists. Preparation validates shapes, indexes, identities, finite
@@ -40,6 +51,12 @@ Inputs are copied and preparations own all their evidence. Concurrent solves use
 independent workspaces. `Prepared.normalized_json()` exposes the exact
 normalized numerical model, with one entry per independent instrument axis when
 applicable.
+
+COMPASS returns the original owned measurement request with effective defaults
+from `normalized_json()`. Its forest uses measurement array order. A station
+permutation cannot substitute for that order. Replace options in full when
+switching methods and reprepare the request. The general Gaussian displacement
+JSON entry point and numerical backend enumeration remain independent.
 
 ## Numerical models and sources
 
@@ -150,38 +167,43 @@ single-call/prepared agreement, exception types and immutable source evidence.
 
 `cave_closure::horizontal::HorizontalProblem` accepts already-contracted groups,
 optional exact XY controls, and ordered observations. Each observation carries
-endpoint indexes, an interpreted XY displacement, slope length, true-north bearing
-in radians, and quality. The problem supplies base length and bearing sigmas.
-Results contain coordinates in group order and per-axis termination, iteration
-count, and original-system infinity residual.
+endpoint indexes, an interpreted XY displacement, slope length, true-north
+bearing in radians, and quality. The problem supplies base length and bearing
+sigmas. Results contain coordinates in group order and per-axis termination,
+iteration count, and original-system infinity residual.
 
-This API preserves Stalagmight's scalar horizontal solver behavior. It is distinct
-from the measurement API's `length_azimuth_diagonal` model: it keeps measured-position
-warm starts and jointly ordered X/Y reduction, without centroid controls, block
-factorization, or refinement. Weight propagation retains the source sqrt/square
-round trip. Nonpositive/nonfinite quality uses one; zero variance omits that axis.
-Same-group observations are skipped and parallel observations accumulate in order.
+This API preserves Stalagmight's scalar horizontal solver behavior. It is
+distinct from the measurement API's `length_azimuth_diagonal` model: it keeps
+measured-position warm starts and jointly ordered X/Y reduction, without
+centroid controls, block factorization, or refinement. Weight propagation
+retains the source sqrt/square round trip. Nonpositive/nonfinite quality uses
+one; zero variance omits that axis. Same-group observations are skipped and
+parallel observations accumulate in order.
 
 The caller chooses exact relationship groups and controls, interprets instrument
 bearings and horizontal projection, and reconstructs its application geometry.
 The crate owns all numerical weighting, sparse assembly, reduction, PCG, and
 back-substitution. Displacement is supplied separately from slope length so a
-caller can retain historical projection rules, including a clamped zero projection.
-No geographic or depth model, consumer types, or Python dependency enters this API.
+caller can retain historical projection rules, including a clamped zero
+projection. No geographic or depth model, consumer types, or Python dependency
+enters this API.
 
 Ordering is part of this compatibility contract. Supply groups in deterministic
 order and observations in source order. Uncontrolled axes retain the translation
-selected by measured warm starts and scalar elimination, rather than an artificial
-centroid gauge. A fixed group returns its supplied XY exactly. Empty requests are
-valid; malformed indexes and nonfinite coordinates/observations are errors.
+selected by measured warm starts and scalar elimination, rather than an
+artificial centroid gauge. A fixed group returns its supplied XY exactly. Empty
+requests are valid; malformed indexes and nonfinite coordinates/observations are
+errors.
 
-`solve(&SolveControl)` borrows immutable evidence and creates a separate workspace
-for every call, allowing concurrent reuse. Cancellation returns an incomplete error.
-Finite historical PCG exits return their iterate with an explicit kernel termination
-reason; callers requiring convergence must inspect both axis diagnostics. Nonfinite
-reconstruction or residuals return numerical errors. Residual diagnostics do not
-silently change the historical stopping rule or claim calibrated statistics.
+`solve(&SolveControl)` borrows immutable evidence and creates a separate
+workspace for every call, allowing concurrent reuse. Cancellation returns an
+incomplete error. Finite historical PCG exits return their iterate with an
+explicit kernel termination reason; callers requiring convergence must inspect
+both axis diagnostics. Nonfinite reconstruction or residuals return numerical
+errors. Residual diagnostics do not silently change the historical stopping rule
+or claim calibrated statistics.
 
-The existing measurement, Gaussian, L1, Python and interchange APIs are unchanged.
-`tests/horizontal.rs` checks the new public contract. Kernel tests include dense
-independent references and floating-axis regressions migrated from Stalagmight.
+The existing measurement, Gaussian, L1, Python and interchange APIs are
+unchanged. `tests/horizontal.rs` checks the new public contract. Kernel tests
+include dense independent references and floating-axis regressions migrated from
+Stalagmight.

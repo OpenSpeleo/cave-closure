@@ -26,17 +26,36 @@ pub struct LoopClosureOptions {
     pub absolute_tolerance: f64,
     pub relative_tolerance: f64,
 }
-#[derive(Clone, serde::Serialize, serde::Deserialize)]
+/// Owned survey shared by measurement adjustment methods. Row order is retained.
+#[derive(Clone, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct LoopClosureInput {
+pub struct MeasurementInput<O> {
     pub station_ids: Vec<String>,
     pub measurements: Vec<MeasurementRow>,
     pub initial_positions: Vec<Point>,
     pub controls: Vec<LoopClosureControl>,
     pub relationships: Vec<LoopClosureRelationship>,
     pub source_order: Vec<usize>,
-    pub options: LoopClosureOptions,
+    pub options: O,
 }
+/// Request for Gaussian and reference graph methods.
+pub type LoopClosureInput = MeasurementInput<LoopClosureOptions>;
+
+impl<O> MeasurementInput<O> {
+    /// Transfer every survey field into a request with a different options type.
+    pub fn with_options<T>(self, options: T) -> MeasurementInput<T> {
+        MeasurementInput {
+            station_ids: self.station_ids,
+            measurements: self.measurements,
+            initial_positions: self.initial_positions,
+            controls: self.controls,
+            relationships: self.relationships,
+            source_order: self.source_order,
+            options,
+        }
+    }
+}
+
 #[derive(Clone)]
 pub enum LoopClosurePreparation {
     Standard(Box<PreparedProblem>),
@@ -188,21 +207,31 @@ fn problem(
         algorithm: input.options.algorithm,
     }
 }
-fn prepare_problem(p: &NormalizedProblem, require_control: bool) -> Result<PreparedProblem, Error> {
+fn prepare_problem(
+    p: &NormalizedProblem,
+    require_control: bool,
+    cancellation: &SolveControl,
+) -> Result<PreparedProblem, Error> {
+    cancellation.check_cancelled()?;
     let options = PrepareOptions {
         require_control,
         ..Default::default()
     };
     // Retain the historical relative-weight interchange rounding contract.
-    if p.observations
+    let prepared = if p
+        .observations
         .iter()
         .any(|o| matches!(o.parts().4, Uncertainty::Relative { .. }))
     {
         let source: NormalizedProblem = serde_json::from_str(&serde_json::to_string(p)?)?;
+        cancellation.check_cancelled()?;
         prepare(&source, &options)
     } else {
         prepare(p, &options)
-    }
+    }?;
+    // Factorization itself has no interruption point.
+    cancellation.check_cancelled()?;
+    Ok(prepared)
 }
 /// Scaled compensated three-vector norm, retaining the source norm's rounding.
 /// Uses error-free products/sums and one differential square-root correction.
@@ -246,28 +275,119 @@ fn reading_square(value: f64) -> f64 {
     value.powf(std::hint::black_box(2.0))
 }
 
-fn validate(input: &LoopClosureInput) -> Result<(), Error> {
+pub(crate) const MAX_STATIONS: usize = 1_000_000;
+pub(crate) const MAX_ROWS: usize = 4_000_000;
+
+pub(crate) struct IdentityOrder {
+    pub stations: Vec<usize>,
+    pub measurements: Vec<usize>,
+}
+
+// Reuse the index created to enforce uniqueness for deterministic reporting.
+pub(crate) fn identity_order<O>(
+    input: &MeasurementInput<O>,
+    control: &SolveControl,
+) -> Result<IdentityOrder, Error> {
+    fn order<'a>(
+        ids: impl Iterator<Item = &'a String>,
+        kind: &str,
+        control: &SolveControl,
+    ) -> Result<Vec<usize>, Error> {
+        let mut index = BTreeMap::new();
+        for (i, id) in ids.enumerate() {
+            control.check_cancelled()?;
+            if id.is_empty() || index.insert(id, i).is_some() {
+                return Err(invalid(format!("empty or duplicate {kind} identity")));
+            }
+        }
+        Ok(index.into_values().collect())
+    }
+    Ok(IdentityOrder {
+        stations: order(input.station_ids.iter(), "station", control)?,
+        measurements: order(
+            input.measurements.iter().map(|m| &m.0),
+            "measurement",
+            control,
+        )?,
+    })
+}
+pub(crate) fn validate_survey<O>(
+    input: &MeasurementInput<O>,
+    allow_offsets: bool,
+    cancellation: &SolveControl,
+) -> Result<IdentityOrder, Error> {
+    cancellation.check_cancelled()?;
     let n = input.station_ids.len();
-    let o = &input.options;
     if n == 0
-        || n > 1_000_000
-        || input.measurements.len() > 4_000_000
-        || input.relationships.len() > 4_000_000
+        || n > MAX_STATIONS
+        || input.measurements.len() > MAX_ROWS
+        || input.relationships.len() > MAX_ROWS
     {
         return Err(invalid("configured input resource limit exceeded"));
     }
-    if input.initial_positions.len() != n
-        || input.source_order.len() != n
-        || input.source_order.iter().copied().collect::<BTreeSet<_>>() != (0..n).collect()
-    {
+    if input.initial_positions.len() != n || input.source_order.len() != n {
         return Err(invalid("positions/source order must cover every station"));
     }
-    if input.station_ids.iter().any(|id| id.is_empty())
-        || input.station_ids.iter().collect::<BTreeSet<_>>().len() != n
-        || !finite(input.initial_positions.iter().flatten().copied())
-    {
-        return Err(invalid("invalid station identities or initial positions"));
+    let mut seen = vec![false; n];
+
+    for (i, &station) in input.source_order.iter().enumerate() {
+        cancellation.check_cancelled()?;
+        if station >= n || std::mem::replace(&mut seen[station], true) {
+            return Err(invalid("positions/source order must cover every station"));
+        }
+        if !finite(input.initial_positions[i]) {
+            return Err(invalid("invalid station identities or initial positions"));
+        }
     }
+    let identities = identity_order(input, cancellation)?;
+    for (_, u, v, length, bearing, vertical, secondary, _, offset) in &input.measurements {
+        cancellation.check_cancelled()?;
+        if *u >= n
+            || *v >= n
+            || !finite([*length, *bearing, *vertical])
+            || secondary.is_some_and(|v| !v.is_finite())
+            || *length < vertical.abs()
+        {
+            return Err(invalid("invalid measurement, station index or shot length"));
+        }
+        if *offset && !allow_offsets {
+            return Err(invalid(
+                "graph loop closure requires measured VIRTUAL shots",
+            ));
+        }
+    }
+    for (_, u, axes, values) in &input.controls {
+        cancellation.check_cancelled()?;
+        if *u >= n
+            || axes.is_empty()
+            || axes.len() != values.len()
+            || axes.iter().any(|a| *a > 2)
+            || !finite(values.iter().copied())
+        {
+            return Err(invalid("invalid adjustment control"));
+        }
+    }
+    for (_, kind, u, v, value) in &input.relationships {
+        cancellation.check_cancelled()?;
+        if *u >= n
+            || *v >= n
+            || !["equivalent", "hard_offset"].contains(&kind.as_str())
+            || !finite(*value)
+            || (kind == "hard_offset" && !allow_offsets)
+        {
+            return Err(invalid("invalid graph relationship"));
+        }
+    }
+    Ok(identities)
+}
+fn validate(input: &LoopClosureInput, cancellation: &SolveControl) -> Result<(), Error> {
+    let o = &input.options;
+    if o.method == "compass" {
+        return Err(invalid(
+            "use compass::prepare with CompassOptions for COMPASS adjustment",
+        ));
+    }
+    validate_survey(input, o.method == "least_squares", cancellation)?;
     if !["horizontal", "spatial"].contains(&o.mode.as_str())
         || ![
             "independent_cartesian",
@@ -328,45 +448,43 @@ fn validate(input: &LoopClosureInput) -> Result<(), Error> {
             "reference CG requires horizontal inverse-length weights",
         ));
     }
-    let mut identities = BTreeSet::new();
-    for (id, u, v, length, bearing, vertical, secondary, _, offset) in &input.measurements {
-        if *u >= n
-            || *v >= n
-            || id.is_empty()
-            || !identities.insert(id)
-            || !finite([*length, *bearing, *vertical])
-            || secondary.is_some_and(|v| !v.is_finite())
-            || *length < vertical.abs()
-        {
-            return Err(invalid("invalid measurement, station index or shot length"));
-        }
-        if *offset && o.method != "least_squares" {
+    Ok(())
+}
+
+pub(crate) fn interpreted_bearing(bearing: f64, secondary: Option<f64>, average: bool) -> f64 {
+    if average && let Some(other) = secondary {
+        let difference = (other - bearing + 540.0).rem_euclid(360.0) - 180.0;
+        (bearing + difference / 2.0).rem_euclid(360.0)
+    } else {
+        bearing
+    }
+}
+
+pub(crate) fn horizontal_length(length: f64, vertical: f64) -> f64 {
+    ((length - vertical.abs()) * (length + vertical.abs())).sqrt()
+}
+
+pub(crate) fn equivalent_roots(
+    n: usize,
+    relationships: &[LoopClosureRelationship],
+    cancellation: &SolveControl,
+) -> Result<Vec<usize>, Error> {
+    let mut roots: Vec<_> = (0..n).collect();
+    for (_, kind, u, v, _) in relationships {
+        cancellation.check_cancelled()?;
+        if kind != "equivalent" {
             return Err(invalid(
                 "graph loop closure requires measured VIRTUAL shots",
             ));
         }
+        let (u, v) = (root(&mut roots, *u), root(&mut roots, *v));
+        roots[v] = u;
     }
-    for (_, u, axes, values) in &input.controls {
-        if *u >= n
-            || axes.is_empty()
-            || axes.len() != values.len()
-            || axes.iter().any(|a| *a > 2)
-            || !finite(values.iter().copied())
-        {
-            return Err(invalid("invalid adjustment control"));
-        }
+    for i in 0..n {
+        cancellation.check_cancelled()?;
+        roots[i] = root(&mut roots, i);
     }
-    for (_, kind, u, v, value) in &input.relationships {
-        if *u >= n
-            || *v >= n
-            || !["equivalent", "hard_offset"].contains(&kind.as_str())
-            || !finite(*value)
-            || (kind == "hard_offset" && o.method != "least_squares")
-        {
-            return Err(invalid("invalid graph relationship"));
-        }
-    }
-    Ok(())
+    Ok(roots)
 }
 fn add_centroid_controls(
     input: &LoopClosureInput,
@@ -379,7 +497,7 @@ fn add_centroid_controls(
     if floating.is_empty() {
         return Ok(());
     }
-    let report = prepare_problem(p, false)?.solve(
+    let report = prepare_problem(p, false, cancellation)?.solve(
         &SolveConfig::default(),
         &mut Workspace::default(),
         cancellation,
@@ -391,6 +509,7 @@ fn add_centroid_controls(
         .map(|p| (&p.station, p.value))
         .collect();
     for group in floating {
+        cancellation.check_cancelled()?;
         let first = group[0];
         let axes: Vec<_> = if axis_index.is_some() {
             vec![0]
@@ -425,7 +544,7 @@ pub fn prepare_loop_closure(
     mut input: LoopClosureInput,
     cancellation: &SolveControl,
 ) -> Result<LoopClosurePreparation, Error> {
-    validate(&input)?;
+    validate(&input, cancellation)?;
     let ids: Vec<_> = input
         .station_ids
         .iter()
@@ -434,16 +553,10 @@ pub fn prepare_loop_closure(
     let mut shots = Vec::new();
     let mut instrument = BTreeMap::new();
     for (id, u, v, length, bearing, vertical, secondary, quality, offset) in &input.measurements {
-        let bearing = if input.options.average_azimuths {
-            secondary.map_or(*bearing, |other| {
-                let difference = (other - bearing + 540.0).rem_euclid(360.0) - 180.0;
-                (bearing + difference / 2.0).rem_euclid(360.0)
-            })
-        } else {
-            *bearing
-        };
+        cancellation.check_cancelled()?;
+        let bearing = interpreted_bearing(*bearing, *secondary, input.options.average_azimuths);
         let angle = bearing.to_radians();
-        let horizontal = ((length - vertical.abs()) * (length + vertical.abs())).sqrt();
+        let horizontal = horizontal_length(*length, *vertical);
         let value = [
             horizontal * angle.sin(),
             horizontal * angle.cos(),
@@ -488,6 +601,7 @@ pub fn prepare_loop_closure(
         .collect();
     if input.options.anchor_floating {
         for group in &connected {
+            cancellation.check_cancelled()?;
             if group.iter().all(|i| !fixed.contains(i)) {
                 let first = *input
                     .source_order
@@ -506,6 +620,7 @@ pub fn prepare_loop_closure(
     }
     if input.options.fix_control_depths {
         for &station in &fixed {
+            cancellation.check_cancelled()?;
             if !input
                 .controls
                 .iter()
@@ -521,20 +636,11 @@ pub fn prepare_loop_closure(
         }
     }
     if input.options.method != "least_squares" {
-        let mut roots: Vec<_> = (0..ids.len()).collect();
-        for (_, kind, u, v, _) in &input.relationships {
-            if kind != "equivalent" {
-                return Err(invalid(
-                    "graph loop closure requires measured VIRTUAL shots",
-                ));
-            }
-            let (u, v) = (root(&mut roots, *u), root(&mut roots, *v));
-            roots[v] = u;
-        }
-        let roots: Vec<_> = (0..ids.len()).map(|i| root(&mut roots, i)).collect();
+        let roots = equivalent_roots(ids.len(), &input.relationships, cancellation)?;
         let mut positions: Vec<_> = roots.iter().map(|&i| input.initial_positions[i]).collect();
         let mut values = BTreeMap::<(usize, usize), f64>::new();
         for (_, station, axes, coordinates) in &input.controls {
+            cancellation.check_cancelled()?;
             let station = roots[*station];
             for (&a, &value) in axes.iter().zip(coordinates) {
                 if values
@@ -570,6 +676,7 @@ pub fn prepare_loop_closure(
                 position[2] = input.initial_positions[i][2];
             }
         }
+        cancellation.check_cancelled()?;
         return Ok(LoopClosurePreparation::Graph(GraphProblem {
             ids,
             shots,
@@ -621,9 +728,8 @@ pub fn prepare_loop_closure(
             .collect();
         add_centroid_controls(&input, &ids, &mut p, &floating, None, cancellation)?;
     }
-    Ok(LoopClosurePreparation::Standard(Box::new(prepare_problem(
-        &p, true,
-    )?)))
+    let prepared = prepare_problem(&p, true, cancellation)?;
+    Ok(LoopClosurePreparation::Standard(Box::new(prepared)))
 }
 fn prepare_axes(
     input: &LoopClosureInput,
@@ -647,6 +753,7 @@ fn prepare_axes(
     }
     let mut axes = vec![];
     for a in 0..2 {
+        cancellation.check_cancelled()?;
         let active: Vec<_> = shots
             .iter()
             .filter(|(id, u, v, _)| {
@@ -715,16 +822,15 @@ fn prepare_axes(
         .filter(|g| g.iter().all(|i| !fixed.contains(i)))
         .collect();
         add_centroid_controls(input, ids, &mut p, &floating, Some(a), cancellation)?;
-        axes.push(prepare_problem(&p, true)?);
+        axes.push(prepare_problem(&p, true, cancellation)?);
     }
-    Ok(LoopClosurePreparation::Axes {
-        axes,
-        depths: ids
-            .iter()
-            .cloned()
-            .zip(input.initial_positions.iter().map(|p| p[2]))
-            .collect(),
-    })
+    let depths = ids
+        .iter()
+        .cloned()
+        .zip(input.initial_positions.iter().map(|p| p[2]))
+        .collect();
+    cancellation.check_cancelled()?;
+    Ok(LoopClosurePreparation::Axes { axes, depths })
 }
 
 #[cfg(test)]

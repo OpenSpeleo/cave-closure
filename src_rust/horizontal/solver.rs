@@ -60,7 +60,7 @@ pub(super) fn solve_reduced_laplacian(
 
     let mut queue: VecDeque<usize> = (0..n).filter(|&i| nbr[i].len() <= 2).collect();
     while let Some(u) = queue.pop_front() {
-        super::check_cancelled(control)?;
+        control.check_cancelled()?;
         // Stale entry: already gone, or degree grew above 2 since enqueued.
         if eliminated[u] || nbr[u].len() > 2 {
             continue;
@@ -157,7 +157,7 @@ pub(super) fn solve_reduced_laplacian(
 
     // Back-substitute eliminated nodes in reverse elimination order.
     for rec in order.iter().rev() {
-        super::check_cancelled(control)?;
+        control.check_cancelled()?;
         let mut sx = rec.cxu;
         let mut sy = rec.cyu;
         for &(v, ox, oy) in &rec.nbrs {
@@ -211,7 +211,7 @@ fn pcg_axis(
         .map(|&d| if d.abs() > 1e-30 { 1.0 / d } else { 1.0 })
         .collect();
 
-    super::check_cancelled(control)?;
+    control.check_cancelled()?;
     let mut report = AxisDiagnostics::default();
     let mut x = x0.to_vec();
     let ax0 = spmv(&x);
@@ -239,7 +239,7 @@ fn pcg_axis(
 
     report.termination = Termination::IterationLimit;
     for iteration in 0..max_iter {
-        super::check_cancelled(control)?;
+        control.check_cancelled()?;
         report.iterations = iteration + 1;
         let ap = spmv(&p);
         let pap: f64 = p.iter().zip(ap.iter()).map(|(&pi, &api)| pi * api).sum();

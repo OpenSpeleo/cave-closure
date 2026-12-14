@@ -11,6 +11,14 @@ pub struct SolveControl {
     cancelled: Arc<AtomicBool>,
 }
 impl SolveControl {
+    pub(crate) fn check_cancelled(&self) -> Result<(), Error> {
+        if self.is_cancelled() {
+            Err(Error::Incomplete(Termination::Cancelled))
+        } else {
+            Ok(())
+        }
+    }
+
     pub fn cancel(&self) {
         self.cancelled.store(true, Ordering::Relaxed);
     }

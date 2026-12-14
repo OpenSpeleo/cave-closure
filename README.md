@@ -1,20 +1,39 @@
 # cave-closure
 
-Independent Gaussian weighted least-squares correction of oriented survey
-multigraphs in local ENU metres. The Rust core has no consumer, geographic,
-Tauri, or Python dependency. This source tree is standalone; upstream and
-registry identities must be supplied before publication or submodule
-registration.
+Independent adjustment of oriented survey multigraphs in local ENU metres. The
+Rust core has no consumer, geographic, Tauri, or Python dependency. This source
+tree is standalone; upstream and registry identities must be supplied before
+publication or submodule registration.
+
+[COMPASS sequential loop closure](docs/compass-loop-closure.md) supports the
+COMP32 arrival forest, three static ranking modes and one-pass shared-leg
+locking. Use the same interpreted spatial survey and replace its options.
+
+```python
+from cave_closure import prepare_loop_closure
+
+request["options"] = {"method": "compass", "ranking": "absolute"}
+prepared = prepare_loop_closure(request)
+report = prepared.solve()
+report.require_converged()
+```
+
+Rust callers use
+`compass::prepare(input.with_options(CompassOptions::default()), &control)`.
+COMPASS is available in the default Rust build. Its result describes partial
+coverage explicitly. See the [qualification results](docs/compass-validation.md)
+for decoded machine-code comparisons and performance measurements.
 
 Inverse-length weighted L1 (least-absolute-deviations) loop closure is also
 available through the owned measurement API; see
 [measurement-based loop closure](docs/loop-closure.md). All numerical work runs
 in the native library, including sparse LP assembly and the HiGHS solve.
 
-The caller selects spatial or marginal-horizontal loop closure. Horizontal mode
-requires an explicit preserved-Z value for every station. Covariance models
-include supplied SPD matrices, equal isotropic variance, length-proportional
-variance, and uncalibrated relative weights. No variance floor is inserted.
+For Gaussian least squares the caller selects spatial or marginal-horizontal
+loop closure. Horizontal mode requires an explicit preserved-Z value for every
+station. Covariance models include supplied SPD matrices, equal isotropic
+variance, length-proportional variance, and uncalibrated relative weights. No
+variance floor is inserted.
 
 Exact equivalences and offsets are contracted before solving. Hard controls may
 select individual axes. Soft controls identify translation directions without

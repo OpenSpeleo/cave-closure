@@ -34,7 +34,8 @@ class IncompleteResultError(SolveError): ...
 class Prepared:
     def normalized_json(self) -> builtins.list[builtins.str]:
         r"""
-        Inspect the immutable numerical inputs (one entry per independent axis).
+        Inspect owned inputs, including ordered COMPASS measurements and options.
+        Independent instrument axes each have their own entry.
         """
     def solve(
         self,
@@ -124,9 +125,12 @@ def prepare_l1_loop_closure(input: dict) -> Prepared:
     Copy and validate an owned inverse-length L1 graph.
     """
 
-def prepare_loop_closure(input: dict) -> Prepared:
+def prepare_loop_closure(
+    input: dict, *, cancellation: typing.Optional[CancellationToken] = None
+) -> Prepared:
     r"""
-    Copy a loop-closure request and prepare all numerical factors in Rust.
+    Copy a measurement request and prepare it on a cancellable Rust worker.
+    For spatial COMPASS closure replace options with {"method": "compass"}.
     """
 
 def solve_l1_loop_closure_json(
@@ -146,5 +150,6 @@ def solve_loop_closure_json(
     cancellation: typing.Optional[CancellationToken] = None,
 ) -> builtins.str:
     r"""
-    One crossing: copy, prepare, solve and export the complete result in Rust.
+    Copy, prepare, solve and export the complete result in Rust.
+    COMPASS accepts no iteration limit and reports partial closure explicitly.
     """

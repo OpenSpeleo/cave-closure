@@ -1,6 +1,6 @@
 ---
 exclude: >-
-  ^docs/|^target/|^.venv/|^.pytest_cache/|^uv.lock
+  ^target/|^.venv/|^.pytest_cache/|^uv.lock|^\.ruff_cache/
 
 default_language_version:
   python: python3.14

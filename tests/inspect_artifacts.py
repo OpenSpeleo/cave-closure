@@ -29,6 +29,8 @@ def inspect(crate, sdist, wheel):
         "docs/numerics.md",
         "docs/interchange.md",
         "docs/artifacts.md",
+        "docs/compass-loop-closure.md",
+        "tests/test_compass.py",
     ):
         if path not in source:
             raise ValueError(
@@ -51,6 +53,20 @@ def inspect(crate, sdist, wheel):
         "src_rust/normalize.rs",
         "tests/core.rs",
         "tests/fixtures/controlled_tree.json",
+        "tests/fixtures/compass.reference.json",
+        "scripts/import_compass_reference.py",
+        "schemas/compass-input.json",
+        "schemas/compass-result.json",
+        "src_rust/loop_closure.rs",
+        "src_rust/python.rs",
+        "src_rust/compass/mod.rs",
+        "src_rust/compass/forest.rs",
+        "src_rust/compass/adjustment.rs",
+        "src_rust/compass/numerics.rs",
+        "src_rust/compass/report.rs",
+        "src_rust/compass/tests.rs",
+        "src_rust/compass/differential.rs",
+        "tests/compass.rs",
         "examples/fixture_results.rs",
     ):
         if rust[path] != source[path]:

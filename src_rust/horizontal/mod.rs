@@ -73,20 +73,12 @@ struct System {
     adj: Vec<Vec<(usize, f64, f64)>>,
 }
 
-fn check_cancelled(control: &SolveControl) -> Result<(), Error> {
-    if control.is_cancelled() {
-        Err(Error::Incomplete(Termination::Cancelled))
-    } else {
-        Ok(())
-    }
-}
-
 impl HorizontalProblem {
     /// Solve without modifying the request. Concurrent calls use independent workspaces.
     /// Finite incomplete iterates retain historical behavior; cancellation, invalid
     /// indexes and nonfinite reconstruction return errors rather than partial results.
     pub fn solve(&self, control: &SolveControl) -> Result<HorizontalSolution, Error> {
-        check_cancelled(control)?;
+        control.check_cancelled()?;
         if !finite([self.sigma_length_m, self.sigma_azimuth_deg])
             || self
                 .groups
@@ -116,7 +108,7 @@ impl HorizontalProblem {
             adj: vec![Vec::new(); n],
         };
         for shot in &self.observations {
-            check_cancelled(control)?;
+            control.check_cancelled()?;
             if shot.from >= self.groups.len()
                 || shot.to >= self.groups.len()
                 || !finite(shot.displacement)
@@ -223,7 +215,7 @@ impl HorizontalProblem {
                     solution.axes[axis].residual_infinity.max(residual);
             }
         }
-        check_cancelled(control)?;
+        control.check_cancelled()?;
         Ok(HorizontalSolution {
             coordinates: self
                 .groups

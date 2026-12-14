@@ -1,5 +1,6 @@
-//! Independent linear survey loop closure in a caller-supplied local ENU frame.
+//! Independent survey loop closure in a caller-supplied local ENU frame.
 //! Gaussian covariance models and numerical backends are separate choices.
+pub mod compass;
 mod graph;
 pub mod horizontal;
 pub mod json;

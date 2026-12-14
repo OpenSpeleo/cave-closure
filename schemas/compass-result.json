@@ -1,0 +1,570 @@
+{
+  "$defs": {
+    "CompassDiagnostics": {
+      "additionalProperties": false,
+      "description": "Counts and effective ranking parameters for a completed pass.",
+      "properties": {
+        "adjusted": {
+          "description": "Successfully adjusted cycles.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "discovered": {
+          "description": "Fundamental cycles.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "excluded": {
+          "description": "Explicitly excluded source rows.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "locked": {
+          "description": "Measurements adjusted and locked by this solve.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "observations": {
+          "description": "Input measurement count.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "processed": {
+          "description": "Selected cycles, including failures.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "protected": {
+          "description": "Source measurements carrying protection.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "ranking": {
+          "$ref": "#/$defs/Ranking",
+          "description": "Selected ordering rule."
+        },
+        "sigmas": {
+          "$ref": "#/$defs/Sigmas",
+          "description": "Effective uncertainties."
+        },
+        "stations": {
+          "description": "Requested station identities including aliases.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "tree_edges": {
+          "description": "Measured parent edges.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "unadjustable": {
+          "description": "Selected cycles with no eligible records or negative denominator.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "unresolved": {
+          "description": "Rows unresolved at the end of their file.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "unselected": {
+          "description": "Discovered cycles skipped by selection.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "warnings": {
+          "description": "Adaptations and coverage limitations.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "zero_length": {
+          "description": "Selected cycles with zero denominator.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "ranking",
+        "sigmas",
+        "stations",
+        "observations",
+        "tree_edges",
+        "discovered",
+        "processed",
+        "adjusted",
+        "protected",
+        "excluded",
+        "locked",
+        "zero_length",
+        "unadjustable",
+        "unresolved",
+        "unselected",
+        "warnings"
+      ],
+      "type": "object"
+    },
+    "CompassStatus": {
+      "description": "Completion of requested survey coverage and adjustment.",
+      "oneOf": [
+        {
+          "const": "converged",
+          "description": "All requested stations reached and all discovered cycles adjusted.",
+          "type": "string"
+        },
+        {
+          "const": "partial",
+          "description": "The procedure finished with missing stations, rows or loop adjustments.",
+          "type": "string"
+        }
+      ]
+    },
+    "Coordinate": {
+      "additionalProperties": false,
+      "properties": {
+        "station": {
+          "type": "string"
+        },
+        "value": {
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        }
+      },
+      "required": ["station", "value"],
+      "type": "object"
+    },
+    "Cycle": {
+      "additionalProperties": false,
+      "description": "One loop in discovery order. Failed steps have no adjustment residuals.",
+      "properties": {
+        "ancestor_index": {
+          "description": "Canonical input station index, absent between distinct fixed roots.",
+          "format": "uint",
+          "minimum": 0,
+          "type": ["integer", "null"]
+        },
+        "closing": {
+          "description": "Source observation that closed this cycle.",
+          "type": "string"
+        },
+        "denominator_m": {
+          "description": "Total eligible length, absent if no eligible set was measured.",
+          "format": "double",
+          "type": ["number", "null"]
+        },
+        "initial_residual_m": {
+          "description": "Residual before any loop was processed.",
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "outcome": {
+          "$ref": "#/$defs/Outcome",
+          "description": "Result of this loop's processing."
+        },
+        "residual_after_m": {
+          "description": "Residual immediately after this adjustment.",
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": ["array", "null"]
+        },
+        "residual_before_m": {
+          "description": "Current residual frozen for the adjustment.",
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": ["array", "null"]
+        },
+        "score": {
+          "description": "Initial score in square metres, metres or dimensionless units respectively.",
+          "format": "double",
+          "type": "number"
+        },
+        "selection": {
+          "description": "Zero-based processing order, absent for skipped loops.",
+          "format": "uint",
+          "minimum": 0,
+          "type": ["integer", "null"]
+        }
+      },
+      "required": ["closing", "score", "initial_residual_m", "outcome"],
+      "type": "object"
+    },
+    "Disposition": {
+      "description": "Role of an original observation in the arrival forest.",
+      "oneOf": [
+        {
+          "const": "tree",
+          "description": "Introduced one station.",
+          "type": "string"
+        },
+        {
+          "const": "closing",
+          "description": "Established one fundamental cycle.",
+          "type": "string"
+        },
+        {
+          "const": "excluded",
+          "description": "Omitted by the caller's exclusion flag.",
+          "type": "string"
+        },
+        {
+          "const": "self_observation",
+          "description": "Both endpoints denote the same known station.",
+          "type": "string"
+        },
+        {
+          "const": "unresolved",
+          "description": "Still unreachable at the end of the source file.",
+          "type": "string"
+        }
+      ]
+    },
+    "Frame": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/FrameKind"
+        },
+        "length_unit": {
+          "$ref": "#/$defs/LengthUnit"
+        },
+        "provenance": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": ["kind", "length_unit"],
+      "type": "object"
+    },
+    "FrameKind": {
+      "enum": ["local_enu"],
+      "type": "string"
+    },
+    "LengthUnit": {
+      "enum": ["m"],
+      "type": "string"
+    },
+    "Measurement": {
+      "additionalProperties": false,
+      "description": "Polar measurement in the public metre and degree units.",
+      "properties": {
+        "bearing_deg": {
+          "description": "Clockwise from North.",
+          "format": "double",
+          "type": "number"
+        },
+        "inclination_deg": {
+          "description": "Positive upward from horizontal.",
+          "format": "double",
+          "type": "number"
+        },
+        "length_m": {
+          "description": "Slope length.",
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": ["bearing_deg", "length_m", "inclination_deg"],
+      "type": "object"
+    },
+    "Method": {
+      "description": "Discriminator for serialized COMPASS requests and results.",
+      "oneOf": [
+        {
+          "const": "compass",
+          "description": "Sequential COMP32 adjustment.",
+          "type": "string"
+        }
+      ]
+    },
+    "ObservationResult": {
+      "additionalProperties": false,
+      "properties": {
+        "correction": {
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "id": {
+          "type": "string"
+        },
+        "residual": {
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        }
+      },
+      "required": ["id", "correction", "residual"],
+      "type": "object"
+    },
+    "Outcome": {
+      "description": "Outcome of a discovered cycle, independent of later cycles.",
+      "oneOf": [
+        {
+          "const": "adjusted",
+          "description": "Applied the frozen residual to all eligible records.",
+          "type": "string"
+        },
+        {
+          "const": "no_eligible",
+          "description": "All members were locked or protected.",
+          "type": "string"
+        },
+        {
+          "const": "zero_length",
+          "description": "Eligible records had zero total length.",
+          "type": "string"
+        },
+        {
+          "const": "negative_denominator",
+          "description": "The decoded driver encountered a negative eligible total.",
+          "type": "string"
+        },
+        {
+          "const": "unselected",
+          "description": "Outside the strict selection bound or previously processed.",
+          "type": "string"
+        }
+      ]
+    },
+    "Ranking": {
+      "description": "Ranking of unadjusted loops. Every score is computed exactly once.",
+      "oneOf": [
+        {
+          "const": "absolute",
+          "description": "Squared ENU misclosure.",
+          "type": "string"
+        },
+        {
+          "const": "percent",
+          "description": "Squared misclosure divided by ordinary loop length.",
+          "type": "string"
+        },
+        {
+          "const": "standard_deviation",
+          "description": "Squared misclosure divided by accumulated variance.",
+          "type": "string"
+        }
+      ]
+    },
+    "Sigmas": {
+      "additionalProperties": false,
+      "description": "Independent measurement uncertainties for standard-deviation ranking.",
+      "properties": {
+        "azimuth_deg": {
+          "description": "Bearing uncertainty in degrees.",
+          "format": "double",
+          "minimum": 0,
+          "type": "number"
+        },
+        "inclination_deg": {
+          "description": "Inclination uncertainty in degrees.",
+          "format": "double",
+          "minimum": 0,
+          "type": "number"
+        },
+        "length_m": {
+          "description": "Length uncertainty in metres.",
+          "format": "double",
+          "minimum": 0,
+          "type": "number"
+        }
+      },
+      "required": ["length_m", "azimuth_deg", "inclination_deg"],
+      "type": "object"
+    },
+    "Source": {
+      "additionalProperties": false,
+      "description": "Per-source evidence in original row order.",
+      "properties": {
+        "adjusted": {
+          "description": "Received an adjustment, including a zero correction.",
+          "type": "boolean"
+        },
+        "disposition": {
+          "$ref": "#/$defs/Disposition",
+          "description": "Insertion outcome."
+        },
+        "id": {
+          "description": "Original observation identity.",
+          "type": "string"
+        },
+        "internal": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Measurement"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Final internal polar record for a tree or closing observation."
+        },
+        "merged": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Measurement"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional endpoint-based writer projection before decimal formatting."
+        },
+        "reversed": {
+          "description": "Internal tree direction opposes the input direction.",
+          "type": "boolean"
+        },
+        "source": {
+          "$ref": "#/$defs/Measurement",
+          "description": "Identity-preserving result in source orientation."
+        },
+        "status": {
+          "description": "Final COMP32 status byte.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "suspended": {
+          "description": "The original insertion narrowed angles and deferred this row.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "disposition",
+        "reversed",
+        "suspended",
+        "status",
+        "adjusted",
+        "source"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Complete COMPASS result, separately versioned from Gaussian interchange.",
+  "properties": {
+    "completed": {
+      "description": "True once all selectable cycles have been processed.",
+      "type": "boolean"
+    },
+    "coordinates": {
+      "description": "Resolved coordinates sorted by original identity.",
+      "items": {
+        "$ref": "#/$defs/Coordinate"
+      },
+      "type": "array"
+    },
+    "cycles": {
+      "description": "Summary of every discovered cycle.",
+      "items": {
+        "$ref": "#/$defs/Cycle"
+      },
+      "type": "array"
+    },
+    "diagnostics": {
+      "$ref": "#/$defs/CompassDiagnostics",
+      "description": "Counts and effective options."
+    },
+    "frame": {
+      "$ref": "#/$defs/Frame",
+      "description": "Local ENU frame."
+    },
+    "method": {
+      "$ref": "#/$defs/Method",
+      "description": "Serialized result family."
+    },
+    "missing_stations": {
+      "description": "Requested identities without positions.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "observations": {
+      "description": "Station residual and actual applied change for each participating row.",
+      "items": {
+        "$ref": "#/$defs/ObservationResult"
+      },
+      "type": "array"
+    },
+    "schema_version": {
+      "description": "Version within this result family.",
+      "format": "uint32",
+      "maximum": 1,
+      "minimum": 1,
+      "type": "integer"
+    },
+    "sources": {
+      "description": "Dispositions of every original measurement.",
+      "items": {
+        "$ref": "#/$defs/Source"
+      },
+      "type": "array"
+    },
+    "status": {
+      "$ref": "#/$defs/CompassStatus",
+      "description": "Coverage and adjustment outcome."
+    }
+  },
+  "required": [
+    "method",
+    "schema_version",
+    "completed",
+    "status",
+    "frame",
+    "coordinates",
+    "observations",
+    "missing_stations",
+    "sources",
+    "cycles",
+    "diagnostics"
+  ],
+  "title": "CompassReport",
+  "type": "object"
+}

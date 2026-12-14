@@ -1,4 +1,4 @@
-"""Owned immutable preparation and explicit Gaussian survey loop closure.
+"""Owned immutable preparation for Gaussian, L1 and COMPASS survey closure.
 
 Coordinates are local ENU metres. Buffers are copied before solving; callers
 must not mutate exporters concurrently with preparation.
@@ -143,10 +143,11 @@ def prepare_buffers(
 
 
 def coordinate_buffer(result: Report):
-    """Read-only owned copy: three native float64 values per sorted station.
+    """Read-only owned copy of three native float64 values per reported station.
 
     The memoryview retains its bytes owner independently of the result lifetime.
-    This convenience export makes no zero-copy guarantee.
+    Station order matches result.coordinates. A partial COMPASS result contains
+    coordinates only for stations reached by the arrival forest.
     """
     values = [value for _, point in result.coordinates for value in point]
     return memoryview(struct.pack(f"{len(values)}d", *values)).cast("d")

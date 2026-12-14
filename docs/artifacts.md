@@ -79,3 +79,9 @@ conflicting artifacts as a successful retry.
 The implementation is independently written under AGPL. No application solver
 source or research document is redistributed. Dependency licenses remain
 individually reviewable through Cargo manifests and the lockfile.
+
+The Rust crate and Python sdist include the COMPASS module, portable driver
+observations, separate input and result schemas, and the development importer.
+The installed extension needs no reference checkout, emulation environment or
+executable. Follow [the qualification procedure](compass-validation.md) before
+relying on a new platform's numerical behavior.

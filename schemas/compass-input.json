@@ -1,0 +1,309 @@
+{
+  "$defs": {
+    "CompassOptions": {
+      "additionalProperties": false,
+      "description": "Complete method-specific configuration. Row and file indices are zero-based.",
+      "properties": {
+        "average_azimuths": {
+          "default": false,
+          "description": "Average forward-oriented primary and secondary bearings.",
+          "type": "boolean"
+        },
+        "control_files": {
+          "default": null,
+          "description": "File of insertion per original control row. Defaults to the first file.",
+          "items": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": ["array", "null"]
+        },
+        "excluded_indices": {
+          "default": [],
+          "description": "Source rows omitted from discovery and retained in the output.",
+          "items": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "file_ends": {
+          "default": null,
+          "description": "Nondecreasing exclusive source offsets ending at the row count.",
+          "items": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": ["array", "null"]
+        },
+        "fix_control_depths": {
+          "default": false,
+          "description": "Complete an XY fix using that station's initial Z.",
+          "type": "boolean"
+        },
+        "inclination_deg": {
+          "additionalProperties": {
+            "format": "double",
+            "type": "number"
+          },
+          "default": {},
+          "description": "Authoritative dips by observation ID, consistent with vertical displacement.",
+          "type": "object"
+        },
+        "merge_measurements": {
+          "default": false,
+          "description": "Include the historical endpoint-based write-back projection.",
+          "type": "boolean"
+        },
+        "method": {
+          "$ref": "#/$defs/Method",
+          "description": "Required method discriminator on the wire."
+        },
+        "protected_indices": {
+          "default": [],
+          "description": "Source rows that enter residuals but cannot receive corrections.",
+          "items": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "ranking": {
+          "$ref": "#/$defs/Ranking",
+          "default": "absolute",
+          "description": "Static ordering criterion."
+        },
+        "sigmas": {
+          "$ref": "#/$defs/Sigmas",
+          "default": {
+            "azimuth_deg": 2.0,
+            "inclination_deg": 2.0,
+            "length_m": 0.03048
+          },
+          "description": "Effective length, azimuth and inclination uncertainties."
+        }
+      },
+      "required": ["method"],
+      "type": "object"
+    },
+    "Method": {
+      "description": "Discriminator for serialized COMPASS requests and results.",
+      "oneOf": [
+        {
+          "const": "compass",
+          "description": "Sequential COMP32 adjustment.",
+          "type": "string"
+        }
+      ]
+    },
+    "Ranking": {
+      "description": "Ranking of unadjusted loops. Every score is computed exactly once.",
+      "oneOf": [
+        {
+          "const": "absolute",
+          "description": "Squared ENU misclosure.",
+          "type": "string"
+        },
+        {
+          "const": "percent",
+          "description": "Squared misclosure divided by ordinary loop length.",
+          "type": "string"
+        },
+        {
+          "const": "standard_deviation",
+          "description": "Squared misclosure divided by accumulated variance.",
+          "type": "string"
+        }
+      ]
+    },
+    "Sigmas": {
+      "additionalProperties": false,
+      "description": "Independent measurement uncertainties for standard-deviation ranking.",
+      "properties": {
+        "azimuth_deg": {
+          "description": "Bearing uncertainty in degrees.",
+          "format": "double",
+          "minimum": 0,
+          "type": "number"
+        },
+        "inclination_deg": {
+          "description": "Inclination uncertainty in degrees.",
+          "format": "double",
+          "minimum": 0,
+          "type": "number"
+        },
+        "length_m": {
+          "description": "Length uncertainty in metres.",
+          "format": "double",
+          "minimum": 0,
+          "type": "number"
+        }
+      },
+      "required": ["length_m", "azimuth_deg", "inclination_deg"],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Owned survey shared by measurement adjustment methods. Row order is retained.",
+  "properties": {
+    "controls": {
+      "items": {
+        "maxItems": 4,
+        "minItems": 4,
+        "prefixItems": [
+          {
+            "type": "string"
+          },
+          {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          {
+            "items": {
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          {
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "type": "array"
+          }
+        ],
+        "type": "array"
+      },
+      "type": "array"
+    },
+    "initial_positions": {
+      "items": {
+        "items": {
+          "format": "double",
+          "type": "number"
+        },
+        "maxItems": 3,
+        "minItems": 3,
+        "type": "array"
+      },
+      "type": "array"
+    },
+    "measurements": {
+      "items": {
+        "maxItems": 9,
+        "minItems": 9,
+        "prefixItems": [
+          {
+            "type": "string"
+          },
+          {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          {
+            "format": "double",
+            "type": "number"
+          },
+          {
+            "format": "double",
+            "type": "number"
+          },
+          {
+            "format": "double",
+            "type": "number"
+          },
+          {
+            "format": "double",
+            "type": ["number", "null"]
+          },
+          {
+            "format": "double",
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          }
+        ],
+        "type": "array"
+      },
+      "type": "array"
+    },
+    "options": {
+      "$ref": "#/$defs/CompassOptions"
+    },
+    "relationships": {
+      "items": {
+        "maxItems": 5,
+        "minItems": 5,
+        "prefixItems": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "string"
+          },
+          {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          {
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 3,
+            "minItems": 3,
+            "type": "array"
+          }
+        ],
+        "type": "array"
+      },
+      "type": "array"
+    },
+    "source_order": {
+      "items": {
+        "format": "uint",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "type": "array"
+    },
+    "station_ids": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "station_ids",
+    "measurements",
+    "initial_positions",
+    "controls",
+    "relationships",
+    "source_order",
+    "options"
+  ],
+  "title": "MeasurementInput",
+  "type": "object"
+}

@@ -5,8 +5,8 @@ edition = "2024"
 license = "AGPL-3.0-or-later"
 description = "Explicit covariance-weighted cave survey loop closure in local ENU metres"
 readme = "README.md"
-# Keep reference papers and the generated fixture corpus out of crates.io uploads.
-# Maturin includes the complete Python test corpus separately in its sdist.
+# Include fixtures consumed by the Rust tests. The generated Gaussian corpus
+# ships separately in the Maturin sdist and research papers remain excluded.
 include = [
     "/src_rust/**",
     "/src_python/**/*.py",
@@ -16,9 +16,11 @@ include = [
     "/examples/**",
     "/tests/*.rs",
     "/tests/fixtures/controlled_tree.json",
+    "/tests/fixtures/compass.reference.json",
     "/schemas/**",
     "/docs/*.md",
     "/scripts/generate_stubs.py",
+    "/scripts/import_compass_reference.py",
     "/pyproject.toml",
     "/rust-toolchain.toml",
     "/README.md",
