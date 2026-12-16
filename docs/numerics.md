@@ -98,9 +98,7 @@ gates or a comparison against a different solver's workload:
 |   24,000 | Chain    |                  10.282 |            51.918 |
 |   24,000 | Ring     |                  10.040 |            35.091 |
 
-Run `cargo bench --locked --bench networks` to reproduce the workload. The
-benchmark checks the analytic objective on every repetition. Use
-`tests/benchmark_graphs.py` for generated chorded random cases, including
+Use `tests/benchmark_graphs.py` for generated chorded random cases, including
 separate JSON preparation/solve timing and independent-reference objective and
 coordinate differences. Debug-wheel timings must not be compared with release
 benchmarks.

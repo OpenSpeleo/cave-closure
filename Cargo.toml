@@ -12,7 +12,6 @@ include = [
     "/src_python/**/*.py",
     "/src_python/**/*.pyi",
     "/src_python/**/py.typed",
-    "/benches/**",
     "/examples/**",
     "/tests/*.rs",
     "/tests/fixtures/controlled_tree.json",
@@ -62,10 +61,6 @@ name = "stub_gen"
 path = "src_rust/bin/stub_gen.rs"
 doc = false
 required-features = ["generate-stubs"]
-
-[[bench]]
-name = "networks"
-harness = false
 
 [[example]]
 name = "fixture_results"

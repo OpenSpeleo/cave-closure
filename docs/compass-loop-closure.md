@@ -274,7 +274,4 @@ execution releases the interpreter and checks Python signals. Cancel one solve
 and reuse the preparation with a fresh token.
 
 See [fixture provenance](fixtures.md) for the driver replay, qualification scope
-and error units. Run `cargo bench --locked --bench networks` for five-sample
-medians. Set COMPASS_BENCH_NAME to a topology name to isolate one workload for a
-process memory measurement. The benchmark excludes cloning the original request
-from preparation time.
+and error units.

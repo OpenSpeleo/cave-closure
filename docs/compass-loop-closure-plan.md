@@ -98,10 +98,9 @@ Include controls, relationships and file boundaries in resource accounting.
    scripts/generate_stubs.py. Extend examples/schema.rs to generate separate
    COMPASS input and result schemas under schemas/.
 5. Cover private behavior in compass/tests.rs and public behavior in
-   tests/compass.rs and tests/test_compass.py. Extend benches/networks.rs for
-   depth, density, overlap, fixed and suspended networks. Document the API,
-   reproduction and measured limits in README.md and docs covering loop closure,
-   COMPASS, numerics, fixtures, interchange and artifacts.
+   tests/compass.rs and tests/test_compass.py. Document the API, reproduction
+   and measured limits in README.md and docs covering loop closure, COMPASS,
+   numerics, fixtures, interchange and artifacts.
 6. Independently review implementation and corrections before validation. Verify
    generated outputs, Rust-only and feature builds, Python against a freshly
    compiled extension, regression suites, benchmarks, distribution artifacts and

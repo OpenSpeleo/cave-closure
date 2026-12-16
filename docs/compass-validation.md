@@ -155,7 +155,6 @@ cargo test --locked --all-features
 cargo test --locked --lib compass::differential::driver_parity -- --nocapture
 uv run --frozen python scripts/generate_stubs.py --check
 uv run pytest
-cargo bench --locked --bench networks
 uv run maturin build --locked --release \
   --features abi3,sparse-direct,l1,pyo3/extension-module --out dist
 cargo package --locked --allow-dirty -p cave-closure
